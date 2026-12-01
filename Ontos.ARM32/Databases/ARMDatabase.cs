@@ -113,7 +113,7 @@ internal static partial class InstructionDatabase
 
             Parameters:
             [
-                new Parameter("PreIndex", ParameterKind.Templated, [ new BitRange(24, 24), ]),
+                new Parameter("PreIndexed", ParameterKind.Templated, [ new BitRange(24, 24), ]),
                 new Parameter("Add", ParameterKind.Templated, [ new BitRange(23, 23), ]),
                 new Parameter("Writeback", ParameterKind.Templated, [ new BitRange(21, 21), ]),
                 new Parameter("Rn", ParameterKind.Runtime, [ new BitRange(16, 19), ]),
@@ -131,7 +131,7 @@ internal static partial class InstructionDatabase
 
             Parameters:
             [
-                new Parameter("PreIndex", ParameterKind.Templated, [ new BitRange(24, 24), ]),
+                new Parameter("PreIndexed", ParameterKind.Templated, [ new BitRange(24, 24), ]),
                 new Parameter("Add", ParameterKind.Templated, [ new BitRange(23, 23), ]),
                 new Parameter("Writeback", ParameterKind.Templated, [ new BitRange(21, 21), ]),
                 new Parameter("Mode", ParameterKind.Runtime, [ new BitRange(0, 4), ]),
@@ -725,7 +725,7 @@ internal static partial class InstructionDatabase
 
             Parameters:
             [
-                new Parameter("PreIndex", ParameterKind.Templated, [ new BitRange(24, 24), ]),
+                new Parameter("PreIndexed", ParameterKind.Templated, [ new BitRange(24, 24), ]),
                 new Parameter("AddOffset", ParameterKind.Templated, [ new BitRange(23, 23), ]),
                 new Parameter("Immediate", ParameterKind.Templated, [ new BitRange(22, 22), ]),
                 new Parameter("Writeback", ParameterKind.Templated, [ new BitRange(21, 21), ]),
@@ -814,7 +814,7 @@ internal static partial class InstructionDatabase
 
             Parameters:
             [
-                new Parameter("PreIndex", ParameterKind.Templated, [ new BitRange(24, 24), ]),
+                new Parameter("PreIndexed", ParameterKind.Templated, [ new BitRange(24, 24), ]),
                 new Parameter("AddOffset", ParameterKind.Templated, [ new BitRange(23, 23), ]),
                 new Parameter("Immediate", ParameterKind.Templated, [ new BitRange(22, 22), ]),
                 new Parameter("Writeback", ParameterKind.Templated, [ new BitRange(21, 21), ]),
@@ -958,7 +958,7 @@ internal static partial class InstructionDatabase
             Parameters:
             [
                 new Parameter("RegisterOffset", ParameterKind.Templated, [ new BitRange(25, 25), ]),
-                new Parameter("PreIndex", ParameterKind.Templated, [ new BitRange(24, 24), ]),
+                new Parameter("PreIndexed", ParameterKind.Templated, [ new BitRange(24, 24), ]),
                 new Parameter("AddOffset", ParameterKind.Templated, [ new BitRange(23, 23), ]),
                 new Parameter("ByteMode", ParameterKind.Templated, [ new BitRange(22, 22), ]),
                 new Parameter("Writeback", ParameterKind.Templated, [ new BitRange(21, 21), ]),
