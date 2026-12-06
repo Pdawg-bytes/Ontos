@@ -10,7 +10,8 @@ namespace Ontos.ARM32.Setup;
 internal enum InstructionSet : byte
 {
     ARM,
-    Thumb
+    Thumb,
+    VFP
 }
 
 internal sealed class ParameterInfo(string name, BitRange[] ranges)
@@ -48,14 +49,27 @@ internal sealed class GroupInfo(
     internal ParameterInfo[] Runtime    { get; } = runtime;
     internal Instruction[] Instructions { get; } = instructions;
 
+    internal IEnumerable<ParameterInfo> Parameters => Templated.Concat(Runtime);
+
     internal string Prefix         => PrefixOf(Set);
     internal string MethodName     => Prefix + "_" + Name;
     internal string TraitInterface => "I" + MethodName;
     internal string WrapperName    => "__wrap_" + MethodName;
 
     internal bool IsCollisionMarker => Set == InstructionSet.ARM && Name == "HintStatusCollision";
+    internal bool NeedsOpcode => Set == InstructionSet.ARM && Name is
+        nameof(ARMGroup.CoprocDataProcessing) or
+        nameof(ARMGroup.CoprocLoadStore) or
+        nameof(ARMGroup.CoprocSingleRegisterTransfer) or
+        nameof(ARMGroup.CoprocDualRegisterTransfer);
 
-    internal static string PrefixOf(InstructionSet set) => set == InstructionSet.ARM ? "ARM" : "Thumb";
+    internal static string PrefixOf(InstructionSet set) => set switch
+    {
+        InstructionSet.ARM   => "ARM",
+        InstructionSet.Thumb => "Thumb",
+        InstructionSet.VFP   => "VFP",
+        _ => throw new ArgumentOutOfRangeException(nameof(set))
+    };
 }
 
 internal sealed record OverrideRule(ARMVersion Since, string? Parameter, bool NonZero);
@@ -64,12 +78,27 @@ internal static class GroupCatalog
 {
     internal static readonly GroupInfo[] ARM   = Build(InstructionSet.ARM, InstructionDatabase.ARMDatabase);
     internal static readonly GroupInfo[] Thumb = Build(InstructionSet.Thumb, InstructionDatabase.ThumbDatabase);
+    internal static readonly GroupInfo[] VFP   = [..InstructionDatabase.VFPDatabase.SelectMany(root => root.Groups).Select(d => new GroupInfo(
+        InstructionSet.VFP,
+        d.Group.ToString(),
+        ARMVersion.V1,
+        VersionOverride.None,
+        [..d.Parameters.Where(p => p.Kind == ParameterKind.Templated).Select(p => new ParameterInfo(p.Name, p.Ranges))],
+        [..d.Parameters.Where(p => p.Kind == ParameterKind.Runtime).Select(p => new ParameterInfo(p.Name, p.Ranges))],
+        d.Instructions
+    ))];
 
     private static readonly Dictionary<(InstructionSet, string), GroupInfo> _byName =
-        ARM.Concat(Thumb).ToDictionary(g => (g.Set, g.Name));
+        ARM.Concat(Thumb).Concat(VFP).ToDictionary(g => (g.Set, g.Name));
 
     internal static GroupInfo Find(InstructionSet set, string name) => _byName[(set, name)];
-    internal static GroupInfo[] Of(InstructionSet set)              => set == InstructionSet.ARM ? ARM : Thumb;
+    internal static GroupInfo[] Of(InstructionSet set) => set switch
+    {
+        InstructionSet.ARM   => ARM,
+        InstructionSet.Thumb => Thumb,
+        InstructionSet.VFP   => VFP,
+        _ => throw new ArgumentOutOfRangeException(nameof(set))
+    };
 
     internal static GroupInfo[] GroupsFor(InstructionSet set, ARMVersion version) =>
         [..Of(set).Where(g => g.Version <= version && !g.IsCollisionMarker)];

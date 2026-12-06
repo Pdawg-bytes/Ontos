@@ -23,6 +23,8 @@ internal sealed record TargetModel(
     bool ThumbDecode,
     string Accessibility)
 {
+    public string SelfName => TypeParameters.Length > 0 ? $"{TypeName}<{string.Join(", ", TypeParameters)}>" : TypeName;
+
     public string SourceName
     {
         get

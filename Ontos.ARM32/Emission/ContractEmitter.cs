@@ -31,12 +31,7 @@ internal static class ContractEmitter
             if (!first) sb.Line();
             first = false;
 
-            sb.OpenBlock($"public interface {g.TraitInterface}");
-
-            foreach (var p in g.Templated)
-                sb.Line($"static abstract {p.TypeName} {p.Name} {{ get; }}");
-
-            sb.CloseBlock();
+            EmitTraitContract(sb, g);
         }
 
         sb.CloseBlock();
@@ -67,9 +62,46 @@ internal static class ContractEmitter
         return sb.ToString();
     }
 
+    internal static string EmitVFPContracts(VFPOutput vfp)
+    {
+        SourceBuilder sb = new();
+        sb.OpenBlock($"namespace {ContractsNamespace}");
+
+        foreach (var g in GroupCatalog.VFP.Where(g => g.Templated.Length > 0))
+        {
+            EmitTraitContract(sb, g);
+            sb.Line();
+        }
+
+        sb.OpenBlock("public interface IVFPv2");
+        foreach (var root in vfp.Roots)
+            sb.Line($"void VFP_{root.Definition.Root}_Undefined(uint opcode);");
+
+        foreach (var g in GroupCatalog.VFP)
+            sb.Line(Signature(g));
+
+        sb.CloseBlock();
+        sb.CloseBlock();
+        return sb.ToString();
+    }
+
+    private static void EmitTraitContract(SourceBuilder sb, GroupInfo group)
+    {
+        sb.OpenBlock($"public interface {group.TraitInterface}");
+
+        foreach (var p in group.Templated)
+            sb.Line($"static abstract {p.TypeName} {p.Name} {{ get; }}");
+
+        sb.CloseBlock();
+    }
+
     internal static string Signature(GroupInfo g)
     {
-        string args    = string.Join(", ", g.Runtime.Select(p => $"{p.RuntimeTypeName} {p.ArgName}"));
+        string args = string.Join(", ", g.Runtime.Select(p => $"{p.RuntimeTypeName} {p.ArgName}"));
+
+        if (g.NeedsOpcode)
+            args = args.Length == 0 ? "uint opcode" : args + ", uint opcode";
+
         string generic = g.Templated.Length > 0 ? "<T>" : "";
         string where   = g.Templated.Length > 0 ? $" where T : struct, {g.TraitInterface}" : "";
 

@@ -44,9 +44,22 @@ public sealed class ARMGenerator : IIncrementalGenerator
 
         var versionItems = versions.SelectMany(static (v, _) => v.ToArray());
 
-        var plans = versionItems
+        var setups = versionItems
             .Select(static (v, _) => VersionSetup.Build((ARMVersion)v))
-            .WithTrackingName("ARMPlans");
+            .WithTrackingName("ARMSetups");
+
+        var usesVFP = targets
+            .Select(static (m, _) => m.Decoders.Any(d => (d.Features & ARMFeatures.VFPv2) != 0))
+            .Collect()
+            .Select(static (all, _) => all.Any(v => v));
+
+        var vfpSetup = usesVFP.Select(static (enabled, _) => enabled ? VFPSetup.Build() : null);
+
+        ctx.RegisterSourceOutput(vfpSetup, static (spc, setup) =>
+        {
+            if (setup is not null)
+                spc.AddSource("Ontos.ARM32.VFPv2.Contracts.g.cs", ContractEmitter.EmitVFPContracts(setup));
+        });
 
         ctx.RegisterSourceOutput(
             versions.Select(static (v, _) => v.Length == 0 ? (byte)0xFF : v[v.Length - 1]),
@@ -62,18 +75,21 @@ public sealed class ARMGenerator : IIncrementalGenerator
             spc.AddSource($"Ontos.ARM32.{ContractEmitter.VersionInterfaceName(version)}.g.cs", ContractEmitter.EmitVersionInterface(version));
         });
 
-        ctx.RegisterSourceOutput(plans.Collect(), static (spc, all) =>
+        ctx.RegisterSourceOutput(setups.Collect().Combine(vfpSetup), static (spc, pair) =>
         {
+            var (all, vfp) = pair;
             if (all.IsEmpty)
                 return;
 
-            var traits = all.SelectMany(p => p.Traits).Distinct().OrderBy(t => t.Name, StringComparer.Ordinal).ToEquatableArray();
+            var traits = all.SelectMany(p => p.Traits)
+                .Concat(vfp is not null ? vfp.Traits.AsEnumerable() : Enumerable.Empty<Trait>())
+                .Distinct().OrderBy(t => t.Name, StringComparer.Ordinal).ToEquatableArray();
             spc.AddSource("Ontos.ARM32.Traits.g.cs", ContractEmitter.EmitTraits(traits));
         });
 
-        ctx.RegisterSourceOutput(targets.Combine(plans.Collect()), static (spc, pair) =>
+        ctx.RegisterSourceOutput(targets.Combine(setups.Collect()).Combine(vfpSetup), static (spc, pair) =>
         {
-            var (model, planArray) = pair;
+            var ((model, setupArray), vfp) = pair;
 
             SourceBuilder builder = new();
             builder.Line($"using {ContractEmitter.TraitsNamespace};");
@@ -81,7 +97,11 @@ public sealed class ARMGenerator : IIncrementalGenerator
             builder.Line();
 
             EnterContainingType(builder, model);
-            DecoderEmitter.EmitBody(builder, model, planArray);
+            var targetVfp = model.Decoders.Any(d => (d.Features & ARMFeatures.VFPv2) != 0) ? vfp : null;
+            DecoderEmitter.EmitBody(builder, model, setupArray, targetVfp);
+            if (targetVfp is not null)
+                VFPEmitter.EmitBody(builder, model, targetVfp);
+
             ExitContainingType(builder, model);
 
             spc.AddSource(model.SourceName, builder.ToString());

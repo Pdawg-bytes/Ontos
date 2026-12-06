@@ -4,7 +4,6 @@ using System.Text;
 using Ontos.Core.ARM32;
 using Ontos.ARM32.Setup;
 using Ontos.ARM32.Parsing;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using Ontos.Generators.Core.Utilities;
 
@@ -12,11 +11,11 @@ namespace Ontos.ARM32.Emission;
 
 internal static class DecoderEmitter
 {
-    private const string Inline = "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]";
+    internal const string Inline = "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]";
 
-    internal static void EmitBody(SourceBuilder sb, TargetModel model, ImmutableArray<VersionOutput> versions)
+    internal static void EmitBody(SourceBuilder sb, TargetModel model, ImmutableArray<VersionOutput> versions, VFPOutput? vfp)
     {
-        string self   = model.TypeParameters.Length > 0 ? $"{model.TypeName}<{string.Join(", ", model.TypeParameters)}>" : model.TypeName;
+        string self   = model.SelfName;
         string armT   = $"delegate* managed<{self}, uint, void>";
         string thumbT = $"delegate* managed<{self}, ushort, void>";
         bool multi    = model.Decoders.Length > 1;
@@ -29,17 +28,17 @@ internal static class DecoderEmitter
         {
             string suffix = multi ? "_" + d.Version : "";
 
-            EmitDispatch(sb, "ARM", suffix, armT, "uint", "((opcode >> 16) & 0xFF0) | ((opcode >> 4) & 0xF)");
+            EmitDispatch(sb, "ARM", suffix, armT, "uint", OperandEmitter.FromOpcode(VersionSetup.ARMKey.Ranges, "opcode"));
 
             if (version.ARMUnconditional is not null)
-                EmitDispatch(sb, "Unconditional", suffix, armT, "uint", "((opcode >> 18) & 0x3FC) | ((opcode >> 15) & 0x2) | ((opcode >> 4) & 0x1)");
+                EmitDispatch(sb, "Unconditional", suffix, armT, "uint", OperandEmitter.FromOpcode(VersionSetup.UnconditionalKey.Ranges, "opcode"));
 
             if (version.Thumb is not null)
-                EmitDispatch(sb, "Thumb", suffix, thumbT, "ushort", "opcode >> 6");
+                EmitDispatch(sb, "Thumb", suffix, thumbT, "ushort", OperandEmitter.FromOpcode(VersionSetup.ThumbKey.Ranges, "opcode"));
         }
 
         sb.Line();
-        EmitWrappers(sb, model, self);
+        EmitWrappers(sb, model, self, vfp);
 
         foreach (var (d, version) in decoders)
         {
@@ -75,6 +74,12 @@ internal static class DecoderEmitter
         string lutField   = $"_lut{set}{suffix}";
 
         sb.OpenBlock($"public unsafe void {methodName}({opType} opcode)");
+        EmitLUTInvocation(sb, index, lutField, delegateT);
+        sb.CloseBlock();
+    }
+
+    internal static void EmitLUTInvocation(SourceBuilder sb, string index, string lutField, string delegateT)
+    {
         sb.Line($"int lutIndex         = (int)({index});");
         sb.Line($"void* funcPtrAddress = (void*)global::System.Runtime.CompilerServices.Unsafe.Add(");
         sb.Line($"    ref global::System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference({lutField}),");
@@ -82,10 +87,9 @@ internal static class DecoderEmitter
         sb.Line(");");
         sb.Line();
         sb.Line($"(({delegateT})funcPtrAddress)(this, opcode);");
-        sb.CloseBlock();
     }
 
-    private static void EmitWrappers(SourceBuilder sb, TargetModel model, string self)
+    private static void EmitWrappers(SourceBuilder sb, TargetModel model, string self, VFPOutput? vfp)
     {
         ARMVersion highest = model.Decoders[model.Decoders.Length - 1].Version;
         var sets           = highest >= ARMVersion.V4T ? [ InstructionSet.ARM, InstructionSet.Thumb ] : new[] { InstructionSet.ARM };
@@ -104,31 +108,44 @@ internal static class DecoderEmitter
         {
             foreach (var g in GroupCatalog.GroupsFor(set, highest))
             {
-                string generic = g.Templated.Length > 0 ? $"<T>" : "";
-                string where   = g.Templated.Length > 0 ? $" where T : struct, {g.TraitInterface}" : "";
-                string opType  = set == InstructionSet.ARM ? "uint" : "ushort";
-                string src     = set == InstructionSet.ARM ? "opcode" : "(uint)opcode";
-                string args    = string.Join(", ", g.Runtime.Select(p => Extract(p, src)));
-
-                sb.Line(Inline);
-                sb.Line($"public static void {g.WrapperName}{generic}({self} t, {opType} opcode){where} => t.{g.MethodName}{generic}({args});");
+                EmitOpcodeWrapper(sb, g, self, set == InstructionSet.ARM ? "uint" : "ushort");
             }
         }
 
+        if (vfp is not null)
+            VFPEmitter.EmitWrappers(sb, self, vfp);
         sb.CloseBlock();
     }
 
-    private static void EmitLUT(SourceBuilder sb, string set, string self, string delegateT, string opType, LUT lut)
+    internal static void EmitWrapper(SourceBuilder sb, GroupInfo group, string self, string parameters, string arguments)
     {
+        string generic    = group.Templated.Length > 0 ? "<T>" : "";
+        string constraint = group.Templated.Length > 0 ? $" where T : struct, {group.TraitInterface}" : "";
+        sb.Line(Inline);
+        sb.Line($"public static void {group.WrapperName}{generic}({self} t, {parameters}){constraint} => t.{group.MethodName}{generic}({arguments});");
+    }
+
+    internal static void EmitOpcodeWrapper(SourceBuilder sb, GroupInfo group, string self, string opType)
+    {
+        string src = opType == "uint" ? "opcode" : "(uint)opcode";
+        string args = string.Join(", ", group.Runtime.Select(p => OperandEmitter.FromOpcode(p, src)));
+        if (group.NeedsOpcode)
+            args = args.Length == 0 ? "opcode" : args + ", opcode";
+        EmitWrapper(sb, group, self, $"{opType} opcode", args);
+    }
+
+    internal static void EmitLUT(SourceBuilder sb, string set, string self, string delegateT, string opType, LUT lut)
+    {
+        const string callSuffix = "(t, op)";
         string[] targets = new string[lut.Handlers.Length];
 
         for (int i = 0; i < lut.Handlers.Length; i++)
         {
             string body = lut.Handlers[i];
 
-            if (body.StartsWith(VersionSetup.OpsClass + ".") && body.EndsWith("(t, op)"))
+            if (body.StartsWith(VersionSetup.OpsClass + ".") && body.EndsWith(callSuffix))
             {
-                targets[i] = $"(nint)({delegateT})&" + body.Substring(0, body.Length - "(t, op)".Length);
+                targets[i] = $"(nint)({delegateT})&" + body.Substring(0, body.Length - callSuffix.Length);
                 continue;
             }
 
@@ -165,39 +182,5 @@ internal static class DecoderEmitter
         sb.CloseBlock();
 
         sb.CloseBlock(";");
-    }
-
-    private static string Extract(ParameterInfo p, string op)
-    {
-        int outShift        = p.Width;
-        List<string> terms  = [];
-
-        foreach (var r in p.Ranges)
-        {
-            int width = r.Hi - r.Lo + 1;
-            outShift -= width;
-
-            int diff   = r.Lo - outShift;
-            string src = diff > 0 ? $"({op} >> {diff})" : diff < 0 ? $"({op} << {-diff})" : op;
-
-            if (r.Hi == 31 && outShift == 0)
-            {
-                terms.Add(diff > 0 ? $"{op} >> {diff}" : op);
-                continue;
-            }
-
-            ulong mask = ((1UL << width) - 1) << outShift;
-            string m   = mask <= 0xFF ? $"0x{mask:X2}" : mask <= 0xFFFF ? $"0x{mask:X4}" : $"0x{mask:X}";
-
-            terms.Add(diff == 0 ? $"{op} & {m}" : $"{src} & {m}");
-        }
-
-        string value = terms.Count == 1 ? terms[0] : string.Join(" | ", terms.Select(t => $"({t})"));
-
-        return p.RuntimeTypeName switch
-        {
-            "bool" => $"({value}) != 0",
-            _      => value
-        };
     }
 }
