@@ -15,14 +15,13 @@ internal static partial class InstructionDatabase
 
             Groups:
             [
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.RegisterOperation,
 
                     Parameters:
                     [
-                        new Parameter("Opcode", ParameterKind.Templated, [ new BitRange(16, 16), ]),
-                        new Parameter("Variant", ParameterKind.Templated, [ new BitRange(7, 7), ]),
+                        new Parameter("Opcode", ParameterKind.Templated, [ new BitRange(16, 16), new BitRange(7, 7), ]),
                         new Parameter("Double", ParameterKind.Templated, [ new BitRange(8, 8), ]),
                         new Parameter("Fd", ParameterKind.Runtime, [ new BitRange(12, 15), ]),
                         new Parameter("Fm", ParameterKind.Runtime, [ new BitRange(0, 3), ]),
@@ -41,7 +40,7 @@ internal static partial class InstructionDatabase
                         new Instruction(Name: "vfp_FSQRTS", Mask: 0x00BF01C0, Expected: 0x00B100C0),
                     ]
                 ),
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.Compare,
 
@@ -67,7 +66,7 @@ internal static partial class InstructionDatabase
                         new Instruction(Name: "vfp_FCMPZS", Mask: 0x00BF01C0, Expected: 0x00B50040),
                     ]
                 ),
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.FormatConversion,
 
@@ -95,7 +94,7 @@ internal static partial class InstructionDatabase
                         new Instruction(Name: "vfp_FTOUIS", Mask: 0x00BF0140, Expected: 0x00BC0040),
                     ]
                 ),
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.BinaryArithmetic,
 
@@ -142,7 +141,7 @@ internal static partial class InstructionDatabase
 
             Groups:
             [
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.SingleDataTransfer,
 
@@ -164,7 +163,7 @@ internal static partial class InstructionDatabase
                         new Instruction(Name: "vfp_FSTS", Mask: 0x01300100, Expected: 0x01000000),
                     ]
                 ),
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.BlockDataTransfer,
 
@@ -184,11 +183,9 @@ internal static partial class InstructionDatabase
                     [
                         new Instruction(Name: "vfp_FLDMD", Mask: 0x00100100, Expected: 0x00100100),
                         new Instruction(Name: "vfp_FLDMS", Mask: 0x00100100, Expected: 0x00100000),
-                        // Shares its key slot with vfp_FLDMD; told apart by the handler.
                         new Instruction(Name: "vfp_FLDMX", Mask: 0x00100100, Expected: 0x00100100),
                         new Instruction(Name: "vfp_FSTMD", Mask: 0x00100100, Expected: 0x00000100),
                         new Instruction(Name: "vfp_FSTMS", Mask: 0x00100100, Expected: 0x00000000),
-                        // Shares its key slot with vfp_FSTMD; told apart by the handler.
                         new Instruction(Name: "vfp_FSTMX", Mask: 0x00100100, Expected: 0x00000100),
                     ]
                 ),
@@ -202,7 +199,7 @@ internal static partial class InstructionDatabase
 
             Groups:
             [
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.SystemRegisterTransfer,
 
@@ -215,12 +212,11 @@ internal static partial class InstructionDatabase
                     Instructions:
                     [
                         new Instruction(Name: "vfp_FMRX", Mask: 0x00B00100, Expected: 0x00B00000),
-                        // Shares its key slot with vfp_FMRX; told apart by the handler.
                         new Instruction(Name: "vfp_FMSTAT", Mask: 0x00B00100, Expected: 0x00B00000),
                         new Instruction(Name: "vfp_FMXR", Mask: 0x00B00100, Expected: 0x00A00000),
                     ]
                 ),
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.SingleRegisterTransfer,
 
@@ -245,7 +241,7 @@ internal static partial class InstructionDatabase
                 ),
             ]
         ),
-        new VFPDecoderDefinition
+        new
         (
             Root: ARMGroup.CoprocDualRegisterTransfer,
 
@@ -253,7 +249,7 @@ internal static partial class InstructionDatabase
 
             Groups:
             [
-                new VFPGroupDefinition
+                new
                 (
                     Group: VFPGroup.DualRegisterTransfer,
 
